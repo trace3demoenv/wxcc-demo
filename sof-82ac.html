@@ -12,10 +12,26 @@ function openRecord(id){location.search='?customerId='+encodeURIComponent(id)}
 $('form').onsubmit=e=>{e.preventDefault();openRecord(field.value)}
 picker.onchange=()=>{if(picker.value)openRecord(picker.value)}
 function add(parent,tag,text){let node=document.createElement(tag);node.textContent=text??'';parent.append(node);return node}
-async function load(){
+async function load(retry=false){
 let id=new URLSearchParams(location.search).get('customerId')??'20001'
 if(!/^2000[1-5]$/.test(id)){out.textContent='Unknown client. Choose a demo client above.';return}
 picker.value=field.value=id
+if(!retry && new URLSearchParams(location.search).get('simulate')==='timeout'){
+ out.replaceChildren()
+ let panel=add(out,'article')
+ add(panel,'em','Simulated timeout · Demo only')
+ add(panel,'h1','Record temporarily unavailable')
+ add(panel,'p','The lookup for ID '+id+' timed out. Confirm the ID and retry, or open a different record above.')
+ let btn=add(panel,'button','Retry lookup')
+ btn.onclick=()=>{
+  btn.disabled=true
+  const clean=new URL(location.href)
+  clean.searchParams.delete('simulate')
+  history.replaceState(null,'',clean.href)
+  return load(true)
+ }
+ return
+}
 out.textContent='Retrieving client record…'
 try{
 let response=await fetch('./CustomerData/finance/customers/'+id+'.json',{cache:'no-store'})
