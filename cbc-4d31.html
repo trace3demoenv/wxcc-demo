@@ -1,10 +1,10 @@
 <!doctype html><html lang="en"><meta charset=utf-8><meta name="robots" content="noindex,nofollow"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Fan workspace • Cleveland Baseball Club</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eff5f6;color:#153447;font:16px/1.5 system-ui}header{background:#182946;color:white;padding:19px 5%;display:flex;gap:13px;align-items:center;flex-wrap:wrap}header strong{font-size:19px}header b{background:#ffb59f;color:#182946;border-radius:9px;padding:0 9px;font-size:24px}small{margin-left:auto;letter-spacing:1px;font-size:11px}main{max-width:1100px;margin:25px auto;padding:0 4%}form{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:22px}input,button,select{font:inherit;padding:9px;border:1px solid #b6cdd2;border-radius:7px;background:white;color:inherit}select{max-width:100%;margin-left:auto}input{width:95px}button{background:#006e66;color:white;cursor:pointer}article,section{padding:20px;background:white;border-radius:12px;border:1px solid #d5e3e6}article{border-left:5px solid #a02d29}h1,h2,p{margin:0 0 6px}h1{font-size:28px}h2{font-size:17px}em{display:inline-block;font:600 13px system-ui;color:#902623;background:#ffebe6;padding:5px 10px;border-radius:20px;margin:4px 6px 8px 0}aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:14px;margin-top:14px}div{display:flex;justify-content:space-between;gap:16px;border-top:1px solid #edf1f4;padding:8px 0;color:#486274;font-size:14px}div strong{text-align:right;overflow-wrap:anywhere;color:#143446}footer{font-size:12px;color:#486274;margin:18px 0}@media(max-width:650px){select{margin:0;width:100%}}
-output{display:block}header b{font-size:18px;padding:5px 9px}</style>
+output{display:block}header b{font-size:18px;padding:5px 9px}output{display:block}.edit{margin-top:14px;padding:16px}.edit nav,.edit form{display:flex;flex-wrap:wrap;align-items:end;gap:10px}.edit nav{align-items:center}.edit strong{margin-right:auto}.edit p{margin:8px 0;color:#526377;font-size:14px}.edit label{display:grid;gap:4px;font-size:14px}.edit input,.edit select{width:auto;margin:0}.edit form{margin:15px 0 0}.edit button:disabled{opacity:.55;cursor:default}.edit button:last-child{background:white;color:#153447}</style>
 <header><b>CB</b><strong>Cleveland Baseball Club</strong><small>FAN SERVICES　 /　 DEMO</small></header>
 <main><form><label for="id">Fan lookup</label><input id="id" inputmode="numeric" required pattern="3000[1-5]" title="Enter 30001 through 30005"><button>Open</button><select aria-label="Demo fans"><option value="">Select a fan</option></select></form>
-<output aria-live="polite"></output><footer>Synthetic fan records　•　Read-only　•　Training use only</footer></main>
+<output aria-live="polite"></output><footer>Synthetic fan records　•　Local demo edits　•　Training use only</footer></main>
 <script>
 const $=s=>document.querySelector(s), out=$('output'),field=$('input'),picker=$('select')
 ;["Ricky Vaughn", "Rocky Balboa", "Nacho Libre", "Happy Gilmore", "Willie Mays Hayes"].forEach((name,i)=>picker.add(new Option((30001+i)+' · '+name,30001+i)))
@@ -22,19 +22,62 @@ let response=await fetch('./CustomerData/sports/customers/'+id+'.json',{cache:'n
 if(!response.ok)throw Error('HTTP '+response.status)
 let d=await response.json()
 if(d.customerId!==id||!d.displayName||d.organization!=='Cleveland Baseball Club')throw Error('Unexpected fan record')
+const original=d
+
+const schema=[["seat", "Seat / suite", ["104-B-12", "Suite 8", "102-A-3", "112-C-04", "115-D-05"]], ["refundPending", "Refund pending", []], ["preferredChannel", "Preferred channel", ["Voice", "Email", "SMS", "Chat"]]],key='wxcc-demo:'+id
+let saved={}
+try{saved=JSON.parse(sessionStorage.getItem(key)||'{}')}catch{}
+function render(msg=''){
+let d={...original,...saved}
 out.replaceChildren()
+
 let hero=add(out,'article')
 add(hero,'h1',d.displayName)
 add(hero,'p','ID '+d.customerId+'　•　'+d.phone)
 for(let badge of [d.customerStatus,d.preferredLanguage,d.priority+' priority',d.escalationRequired?'Escalation required':''])if(badge)add(hero,'em',badge)
 add(hero,'h2',d.contactReason)
 add(hero,'p',d.customerNotes)
+
+let panel=add(out,'section');panel.className='edit'
+let bar=add(panel,'nav'),changed=Object.keys(saved).length>0
+add(bar,'strong',changed?'Demo changes saved in this tab':'Original demo record')
+let edit=add(bar,'button','Edit record'),reset=add(bar,'button','Restore original')
+reset.disabled=!changed
+let info=add(panel,'p',msg||'Changes stay in this tab. Close it to end the demo.')
+reset.onclick=()=>{try{sessionStorage.removeItem(key);saved={};render('Original record restored.')}catch{info.textContent='Storage unavailable.'}}
+edit.onclick=()=>{
+edit.disabled=true
+let form=add(panel,'form'),controls=[]
+for(let [name,title,choices] of schema){
+ let label=add(form,'label',title),el=add(label,choices==='date'?'input':'select')
+ el.name=name
+ if(choices==='date'){el.type='date';el.value=d[name];el.required=original.appointmentScheduled}
+ else if(!choices.length){el.add(new Option('Yes','true'));el.add(new Option('No','false'));el.value=String(d[name])}
+ else{for(let v of new Set([d[name],...choices]))el.add(new Option(v||'Not assigned',v));el.value=d[name]}
+ controls.push(el)
+}
+add(form,'button','Save changes').type='submit'
+let cancel=add(form,'button','Cancel');cancel.type='button';cancel.onclick=()=>render()
+form.onsubmit=e=>{
+ e.preventDefault()
+ let patch={}
+ controls.forEach(el=>{let v=typeof original[el.name]==='boolean'?el.value==='true':el.value;if(original[el.name]!==v)patch[el.name]=v})
+ if('appointmentDate' in original&&controls[0].value&&!original.appointmentScheduled)patch.appointmentScheduled=true
+ if('appointmentDate' in original&&(controls[0].value||controls[1].value||controls[2].value)&&(!controls[0].value||!controls[1].value||!controls[2].value)){info.textContent='Select a date, time and visit type.';return}
+ if('seat' in original&&!original.ticketId&&patch.seat)patch.ticketId='T'+id
+ try{sessionStorage.setItem(key,JSON.stringify(patch))}catch{info.textContent='Unable to save. Allow session storage in this browser.';return}
+ saved=patch;render('Saved locally. GitHub records are unchanged.')
+}
+}
+
 let grid=add(out,'aside')
 function card(title,rows){let box=add(grid,'section');add(box,'h2',title);for(let [key,value] of Object.entries(rows)){let row=add(box,'div',key);add(row,'strong',typeof value==='boolean'?(value?'Yes':'No'):value)}}
 card('Tickets & seating',{'Ticket':d.ticketId||'No ticket on file','Seat / suite':d.seat||'Unassigned','Refund pending':d.refundPending})
 card('Membership',{'Membership level':d.membershipLevel,'Fan ID':d.customerId,'Priority':d.priority})
 card('Communication',{'Email':d.email,'Preferred channel':d.preferredChannel,'SMS consent':d.smsConsent,'Email consent':d.emailConsent})
 card('Previous contact',d.hasHistory?{'Channel':d.previousContactChannel,'Reason':d.previousContactReason,'Resolved':d.previousContactResolved}:{History:'No previous interactions'})
+}
+render()
 }catch(e){out.textContent='Unable to load '+id+' — '+e.message+'. Check the published CustomerData path.'}}
 load()
 </script></html>
